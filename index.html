@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>电子发票批量下载</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root {
+  --primary: #6366f1;
+  --primary-light: #a5b4fc;
+  --primary-lighter: #e0e7ff;
+  --primary-dark: #4338ca;
+  --primary-glow: rgba(99, 102, 241, 0.15);
+  --danger: #f43f5e;
+  --danger-light: #ffe4e6;
+  --success: #10b981;
+  --success-light: #d1fae5;
+  --warning: #f59e0b;
+  --warning-light: #fef3c7;
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --text: #1e293b;
+  --text2: #64748b;
+  --text3: #94a3b8;
+  --border: #e8ecf1;
+  --border-light: #f1f5f9;
+  --radius: 20px;
+  --radius-sm: 12px;
+  --btn-h: 56px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --shadow-md: 0 4px 16px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.03);
+  --shadow-glow: 0 4px 20px rgba(99,102,241,.25);
+  --shadow-success: 0 4px 20px rgba(16,185,129,.25);
+}
+*,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
+html { font-size:16px; -webkit-text-size-adjust:100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  background: #f8fafc;
+  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(99,102,241,.08) 0%, transparent 60%), linear-gradient(180deg, #fafbff 0%, #f8fafc 20%, #f1f5f9 100%);
+  background-attachment: fixed;
+  color: var(--text); line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: calc(var(--btn-h) + 32px + var(--safe-bottom));
+  min-height: 100vh;
+}
+.header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(255,255,255,.75);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid rgba(255,255,255,.6);
+  padding: calc(10px + var(--safe-top)) 16px 10px;
+  text-align: center;
+}
+.header-inner { max-width: 520px; margin: 0 auto; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.header-icon { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--primary), var(--primary-light)); display: flex; align-items: center; justify-content: center; font-size: 15px; box-shadow: var(--shadow-glow); }
+.header h1 { font-size: 17px; font-weight: 700; background: linear-gradient(135deg, var(--primary-dark), var(--primary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.main { max-width: 600px; margin: 0 auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+.tip-bar { background: linear-gradient(135deg, #fffbeb, #fef9e7); border: 1px solid #fde68a; border-left: 3px solid var(--warning); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; color: #78350f; line-height: 1.7; }
+.card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-md); border: 1px solid rgba(255,255,255,.8); }
+.card-title { font-size: 14px; font-weight: 650; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.stats-panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.stat-card { background: #ffffff; border: 1px solid var(--border-light); border-radius: 10px; padding: 8px 6px 6px; text-align: center; }
+.stat-card.total { border-top: 2px solid var(--primary); }
+.stat-card.ok { border-top: 2px solid var(--success); }
+.stat-card.fail { border-top: 2px solid var(--danger); }
+.stat-num { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.stat-label { font-size: 10.5px; color: var(--text3); margin-top: 1px; }
+.stat-total { color: var(--primary); }
+.stat-ok { color: var(--success); }
+.stat-fail { color: var(--danger); }
+.stat-amount-inline { margin-top: 8px; padding: 6px 12px; background: #ffffff; border: 1px solid var(--border-light); border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.stat-amount-value { font-size: 18px; font-weight: 800; color: var(--warning); }
+.time-badge { font-size: 12px; font-weight: 600; color: var(--text3); background: #f1f5f9; padding: 2px 10px; border-radius: 20px; }
+.progress-wrap { margin-top: 8px; }
+.progress-bar { width: 100%; height: 5px; background: #f1f5f9; border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), var(--primary-light)); border-radius: 3px; transition: width .5s; }
+textarea { width: 100%; min-height: 130px; padding: 14px 16px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); font-family: monospace; font-size: 13px; resize: vertical; background: #fafbfc; line-height: 1.7; color: var(--text); }
+textarea:focus { outline: none; border-color: var(--primary-light); box-shadow: 0 0 0 4px var(--primary-glow); background: #fff; }
+.action-grid { display: flex; flex-direction: row; gap: 10px; margin-top: 12px; justify-content: space-between; flex-wrap: nowrap; }
+.btn-action {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 12px; border-radius: 28px; background: #f8fafc; border: 1.5px solid var(--border); font-size: 14px; font-weight: 600;
+  white-space: nowrap; transition: all .25s; color: var(--text2); cursor: pointer; user-select: none;
+}
+.btn-action:hover { border-color: var(--primary-light); background: var(--primary-lighter); color: var(--primary-dark); }
+.btn-copy {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; margin-left: 8px;
+  border-radius: 14px; background: var(--primary-lighter); border: 1.5px solid var(--primary-light);
+  font-size: 12px; font-weight: 600; color: var(--primary-dark); cursor: pointer; transition: all .2s; white-space: nowrap;
+}
+.btn-copy:hover:not(:disabled) { background: var(--primary-light); color: #fff; }
+.btn-copy:disabled { opacity: .6; cursor: not-allowed; }
+.chk-group { display: flex; gap: 10px; justify-content: center; flex-wrap: nowrap; }
+.chk-item {
+  display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; padding: 10px 12px; border-radius: 28px;
+  background: #f8fafc; border: 1.5px solid var(--border); font-size: 14px; font-weight: 550;
+  cursor: pointer; user-select: none; transition: all .25s; color: var(--text2); white-space: nowrap;
+}
+.chk-item:hover { border-color: var(--primary-light); background: var(--primary-lighter); color: var(--primary-dark); }
+.chk-item input { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
+.chk-item.active { background: var(--primary-lighter); border-color: var(--primary); color: var(--primary-dark); box-shadow: 0 2px 10px var(--primary-glow); }
+.log-box { background: #fafbfc; border: 1px solid var(--border); color: var(--text2); padding: 14px 16px; border-radius: var(--radius-sm); height: 200px; overflow-y: auto; font-family: monospace; font-size: 12px; line-height: 1.8; }
+.log-ok { color: var(--success); }
+.log-err { color: var(--danger); }
+.log-warn { color: var(--warning); }
+.log-info { color: var(--primary); }
+.log-amt { color: #b45309; font-weight: 600; }
+.link-counter { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 20px; background: var(--primary-lighter); color: var(--primary-dark); font-size: 12px; font-weight: 600; }
+.bottom-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 99; background: rgba(255,255,255,.85);
+  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  padding: 12px 16px calc(12px + var(--safe-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  box-shadow: 0 -4px 24px rgba(0,0,0,.06); border-top: 1px solid rgba(255,255,255,.6);
+}
+.btn { display: flex; align-items: center; justify-content: center; gap: 7px; height: var(--btn-h); padding: 0 20px; border: none; border-radius: 14px; font-size: 15px; font-weight: 650; cursor: pointer; transition: all .25s; }
+.btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: #fff; box-shadow: var(--shadow-glow); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 6px 24px rgba(99,102,241,.35); transform: translateY(-1px); }
+.btn-success { background: linear-gradient(135deg, var(--success), #34d399); color: #fff; box-shadow: var(--shadow-success); }
+.btn-success:hover:not(:disabled) { box-shadow: 0 6px 24px rgba(16,185,129,.35); transform: translateY(-1px); }
+.btn-success:disabled { opacity: .35; cursor: not-allowed; }
+.hint-line { font-size: 11px; color: var(--text3); margin-top: 8px; line-height: 1.6; }
+.proxy-row { display:flex; align-items:center; gap:8px; margin-top:10px; }
+.proxy-row label { font-size:12px; color:var(--text2); white-space:nowrap; }
+.proxy-row input { flex:1; min-width:0; height:34px; padding:0 10px; border:1.5px solid var(--border); border-radius:10px; font-size:12px; background:#fafbfc; color:var(--text); }
+.proxy-row input:focus { outline:none; border-color:var(--primary-light); box-shadow:0 0 0 3px var(--primary-glow); background:#fff; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="header-inner">
+    <div class="header-icon">📥</div>
+    <h1>电子发票批量下载</h1>
+  </div>
+</div>
+<div class="main">
+  <div class="tip-bar">
+    💡每行一个发票链接……<br>
+    🌊见山见海见自己～江枫与大花🌸 JiangFeng08A
+  </div>
+  <div class="card">
+    <div class="card-title">📊 实时统计</div>
+    <div class="stats-panel">
+      <div class="stat-card total"><div class="stat-num stat-total" id="statTotal">0</div><div class="stat-label">总计</div></div>
+      <div class="stat-card ok"><div class="stat-num stat-ok" id="statOk">0</div><div class="stat-label">成功</div></div>
+      <div class="stat-card fail"><div class="stat-num stat-fail" id="statFail">0</div><div class="stat-label">失败</div></div>
+    </div>
+    <div class="stat-amount-inline">
+      <span class="stat-amount-value" id="statAmount">¥0.00</span>
+      <span class="time-badge" id="statTime">⏱ --</span>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div></div>
+  </div>
+  <div class="card">
+    <div class="card-title">
+      ⛽️ 发票链接
+      <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
+        <span class="link-counter" id="linkCount">0 条链接</span>
+        <button class="btn-copy" onclick="copyWithTotal()">📋 复制</button>
+      </div>
+    </div>
+    <textarea id="urlList" placeholder="粘贴含发票链接的任意文本，每行一个&#10;https://example.com/xxx.zip&#10;https://...aliyuncs.com/.../xxx.pdf&#10;https://www.95105888.com/wyfp/..."></textarea>
+    <div class="action-grid">
+      <button class="btn-action" onclick="pasteFromClipboard()"><span class="btn-icon">📋</span>粘贴</button>
+      <button class="btn-action" onclick="clearUrls()"><span class="btn-icon">🗑️</span>清空</button>
+      <button class="btn-action" onclick="organizeUrls()"><span class="btn-icon">🔧</span>整理</button>
+      <button class="btn-action" onclick="calculateTotalAmount()"><span class="btn-icon">💰</span>合计</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">⚙️ 下载选项</div>
+    <div class="chk-group">
+      <label class="chk-item active"><input type="checkbox" id="dlPdf" checked>📄 PDF</label>
+      <label class="chk-item"><input type="checkbox" id="dlXml">📃 XML</label>
+      <label class="chk-item"><input type="checkbox" id="dlOfd">📑 OFD</label>
+    </div>
+    <div class="proxy-row">
+      <label>OSS 代理</label>
+      <input id="ossProxy" value="/oss/" placeholder="/oss/ 或 https://your.worker.dev/?url=" spellcheck="false">
+    </div>
+    <div class="hint-line">
+      ✅ 石化 95105888：直链已开放跨域，纯前端即可下载。<br>
+      ⚠️ 阿里云 OSS：未开放 CORS，需通过同源代理（本站已内置）；若代理不可用，OSS 链接只能用「🔗 直接打开」逐个下载，无法打包/统计金额。
+    </div>
+    <div style="margin-top:10px; text-align:right;">
+      <button class="btn-copy" onclick="openRawLinks()">🔗 直接打开原链接</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">📝 运行日志</div>
+    <div class="log-box" id="logBox"></div>
+  </div>
+</div>
+<div class="bottom-bar">
+  <button class="btn btn-primary" id="btnStart" onclick="startDownload()">⬇️ 开始解压</button>
+  <button class="btn btn-success" id="btnPack" onclick="packAndDownload()" disabled>📦 打包下载</button>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const urlList = $('urlList'), logBox = $('logBox'), fill = $('progressFill');
+  const btnStart = $('btnStart'), btnPack = $('btnPack');
+  let abortCtrl = null, isRunning = false;
+  let startTime = null, timerId = null;
+  let total = 0, ok = 0, fail = 0, totalAmt = 0;
+  let finalBuyer = '', finalTaxId = '', dlFiles = [];
+  let buyerMap = new Map(), taxIdMap = new Map();
+  let buyerStats = new Map();
+  let amountCache = {};
+
+  // ---------- 原有：中石油等 zip 链接转换 ----------
+  const convertToZipUrl = url => {
+    let r = url;
+    if (/\/p\//i.test(r) && !/\/zip\//i.test(r)) r = r.replace(/\/p\//i, '/zip/');
+    const m = r.match(/[?&]file=([^&?#]+\.zip)/i);
+    if (m) { const base = r.replace(/[?&]file=[^&?#]*/i, ''); r = base.replace(/\/$/,'') + '/zip/' + m[1]; }
+    return r;
+  };
+
+  // ---------- 新增：链接类型识别 ----------
+  const isAliyunOss = url => /\.aliyuncs\.com\//i.test(url) && /\.(pdf|xml|ofd)(\?|$)/i.test(url);
+  const isSinopec95105888 = url => /95105888\.com\/wyfp\//i.test(url);
+
+  // 阿里云OSS直链：把末尾后缀换成目标格式
+  const convertOssExt = (url, targetExt) => {
+    return url.replace(/\.(pdf|xml|ofd)(\?.*)?$/i, '.' + targetExt + '$2');
+  };
+
+  // ---------- 链接提取 ----------
+  const extractValidUrls = text => {
+    const lines = text.replace(/(\.(?:zip|pdf|xml|ofd))(?![?#\n]|$)/gi, '$1\n').split(/\r?\n/);
+    const seen = new Set(), result = [];
+    const urlStart = /https?:\/\//gi;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      urlStart.lastIndex = 0;
+      const starts = [];
+      let m;
+      while ((m = urlStart.exec(trimmed)) !== null) starts.push(m.index);
+      if (!starts.length) continue;
+
+      for (let i = 0; i < starts.length; i++) {
+        const start = starts[i];
+        const end = i + 1 < starts.length ? starts[i + 1] : trimmed.length;
+        let candidate = trimmed.slice(start, end).trim();
+        candidate = candidate.replace(/[.,;:!?、，。；：！？）\)】\]]+$/g, '').trim();
+        if (!candidate) continue;
+        const isFile = /\.(zip|pdf|xml|ofd)(\?[^\s]*)?$/i.test(candidate);
+        const isSinopec = isSinopec95105888(candidate);
+        if ((isFile || isSinopec) && candidate.length >= 12 && !seen.has(candidate)) {
+          seen.add(candidate);
+          result.push(candidate);
+        }
+      }
+    }
+    return result;
+  };
+
+  const getRawUrls = () => extractValidUrls(urlList.value);
+
+  const log = (msg, cls='info') => {
+    const d = document.createElement('div');
+    d.className = 'log-ln log-'+cls; d.textContent = msg;
+    logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight;
+    while (logBox.children.length > 300) logBox.removeChild(logBox.firstChild);
+  };
+
+  const updateStat = () => {
+    $('statTotal').textContent = total;
+    $('statOk').textContent = ok;
+    $('statFail').textContent = fail;
+    $('statAmount').textContent = '¥' + totalAmt.toFixed(2);
+    fill.style.width = total ? Math.round((ok+fail)/total*100) + '%' : '0%';
+    $('linkCount').textContent = getRawUrls().length + ' 条链接';
+  };
+
+  const tickTimer = () => {
+    if (!startTime) return;
+    const sec = (Date.now() - startTime) / 1000;
+    $('statTime').textContent = '⏱ ' + sec.toFixed(1) + 's';
+  };
+  const startTimer = () => { startTime = Date.now(); timerId = setInterval(tickTimer, 100); };
+  const stopTimer = () => { clearInterval(timerId); timerId = null; tickTimer(); };
+
+  const setRunning = (running) => {
+    isRunning = running;
+    btnStart.disabled = running;
+    btnPack.disabled = !(ok>0) || running;
+  };
+
+  const resetAll = () => {
+    dlFiles=[]; totalAmt=0; ok=fail=total=0; finalBuyer=''; finalTaxId='';
+    buyerMap.clear(); taxIdMap.clear(); buyerStats.clear();
+    amountCache = {};
+    updateStat(); btnPack.disabled=true;
+  };
+
+  const reportBuyerInfo = () => {
+    if (!buyerStats.size) { log('⚠️ 未能识别任何购买方信息（XML 可能不含购买方节点）','warn'); return; }
+    if (buyerStats.size > 1) {
+      log('⚠️ 本批次包含 ' + buyerStats.size + ' 个不同购买方：', 'warn');
+      for (const [name, s] of buyerStats.entries()) {
+        const tids = Array.from(s.taxIds).filter(Boolean);
+        log('   🏢 ' + name + '｜' + s.count + '张｜¥' + s.amount.toFixed(2) + (tids.length ? '｜税号 ' + tids.join('/') : ''), 'warn');
+      }
+      log('💡 打包时将按购买方自动分文件夹', 'info');
+    } else {
+      const name = Array.from(buyerStats.keys())[0];
+      const s = buyerStats.get(name);
+      const tids = Array.from(s.taxIds).filter(Boolean);
+      log('✅ 购买方：' + name + (tids.length ? '（税号 ' + tids.join('/') + '）' : '') + '｜共 ' + s.count + ' 张', 'ok');
+    }
+    let hasConflict = false;
+    for (const [name, taxIds] of buyerMap.entries()) {
+      if (taxIds.size > 1) { log(`⚠️ 同名多税号：[${name}] 对应 ${Array.from(taxIds).join(', ')}，请核对！`, 'err'); hasConflict = true; }
+    }
+    for (const [taxId, names2] of taxIdMap.entries()) {
+      if (names2.size > 1) { log(`⚠️ 同税号多名：税号 [${taxId}] 对应 ${Array.from(names2).join(', ')}，请核对！`, 'err'); hasConflict = true; }
+    }
+    if (hasConflict) log('❌ 发现购买方信息异常，请核对上述发票！', 'err');
+  };
+
+  window.organizeUrls = () => {
+    const urls = getRawUrls();
+    urlList.value = urls.join('\n');
+    updateStat();
+    log('🔧 整理完成：' + urls.length + ' 条有效链接', 'ok');
+  };
+
+  window.pasteFromClipboard = async () => {
+    try { urlList.value = await navigator.clipboard.readText(); updateStat(); log('📋 粘贴完成','info'); }
+    catch(e) { log('请手动粘贴','err'); }
+  };
+  window.clearUrls = () => { urlList.value=''; resetAll(); logBox.innerHTML=''; };
+
+  // 代理不可用时的降级：逐个交给浏览器直接下载/打开
+  window.openRawLinks = () => {
+    const urls = getRawUrls();
+    if (!urls.length) return log('请先输入有效的发票链接','err');
+    log('🔗 正在打开 ' + urls.length + ' 个原链接（可能被浏览器拦截弹窗）', 'info');
+    urls.forEach((u, i) => {
+      setTimeout(() => {
+        try {
+          const w = window.open(u, '_blank');
+          if (!w) log('⚠️ 第 ' + (i+1) + ' 个链接被拦截：' + u, 'warn');
+        } catch (e) {
+          log('⚠️ 第 ' + (i+1) + ' 个链接打开失败：' + u, 'warn');
+        }
+      }, i * 250);
+    });
+  };
+
+  ['dlPdf','dlXml','dlOfd'].forEach(id => {
+    const cb = $(id);
+    cb.addEventListener('change', () => {
+      cb.parentElement.classList.toggle('active', cb.checked);
+      if (!$('dlPdf').checked && !$('dlXml').checked && !$('dlOfd').checked) { cb.checked = true; cb.parentElement.classList.add('active'); }
+    });
+  });
+
+  const parseXML = t => { const d = new DOMParser().parseFromString(t,'application/xml'); return d.querySelector('parsererror')?null:d; };
+  const lname = el => (el.localName || el.tagName || '').toLowerCase();
+  const extractAmount = doc => {
+    if (!doc) return null;
+    const all = doc.getElementsByTagName('*');
+    for (const el of all) {
+      const tag = lname(el);
+      if (['jshj', 'jshjxx', 'totaltax-includedamount', 'totaltaxincludedamount', 'sumamount'].includes(tag)) {
+        const v = parseFloat(el.textContent.replace(/[^\d.-]/g,''));
+        if (!isNaN(v) && v > 0) return v;
+      }
+    }
+    return null;
+  };
+  const extractBuyer = doc => {
+    if (!doc) return null;
+    const all = doc.getElementsByTagName('*');
+    const exact = ['gmfmc','buyername','gfmc','purchasername','invpurchasername','gmf_mc'];
+    for (const el of all) {
+      const tag = lname(el);
+      if (exact.includes(tag)) {
+        const n = el.textContent.trim(); if (n && n.length > 2 && n.length < 100) return n;
+      }
+    }
+    for (const el of all) {
+      const tag = lname(el);
+      if (/(gmf|buyer|purchaser|payer)/.test(tag) && /(name|mc|title)/.test(tag)) {
+        const n = el.textContent.trim(); if (n && n.length > 2 && n.length < 100) return n;
+      }
+    }
+    return null;
+  };
+  const extractTaxId = doc => {
+    if (!doc) return null;
+    const all = doc.getElementsByTagName('*');
+    const exact = ['gmfsh','buyertaxid','gfsh','purchasertaxid','invpurchasertaxid','gmf_sh','buyeridnum'];
+    for (const el of all) {
+      const tag = lname(el);
+      if (exact.includes(tag)) {
+        const n = el.textContent.trim().toUpperCase(); if (n && /^[A-Z0-9]{15,20}$/.test(n)) return n;
+      }
+    }
+    for (const el of all) {
+      const tag = lname(el);
+      if (/(gmf|buyer|purchaser|payer)/.test(tag) && /(sh|taxid|taxno|id)/.test(tag)) {
+        const n = el.textContent.trim().toUpperCase(); if (n && /^[A-Z0-9]{15,20}$/.test(n)) return n;
+      }
+    }
+    return null;
+  };
+
+  // ---------- 石化95105888：fetch 页面 + 内嵌 JSON 提取直链 ----------
+  // 实测：页面与 .pdf/.xml/.ofd 直链均返回 Access-Control-Allow-Origin:*，
+  // 但 X-Frame-Options:SAMEORIGIN 会阻止跨站 iframe，因此不能用 iframe 渲染。
+  const resolveSinopec95105888 = async (rawUrl) => {
+    const base = rawUrl.replace(/\.(pdf|xml|ofd)(\?.*)?$/i, '');
+    const fallback = {
+      pdf: base + '.pdf', xml: base + '.xml', ofd: base + '.ofd'
+    };
+    try {
+      const r = await fetch(rawUrl, { mode: 'cors', cache: 'no-cache' });
+      if (r.ok) {
+        const html = await r.text();
+        const pick = key => {
+          const m = html.match(new RegExp('"' + key + '"\\s*:\\s*"([^"]+)"'));
+          if (!m) return null;
+          let u = m[1].replace(/\\\//g, '/').trim();
+          if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+          return u;
+        };
+        const urls = {
+          pdf: pick('fileUrlPdf'), xml: pick('fileUrlXml'), ofd: pick('fileUrlOfd')
+        };
+        if (urls.pdf || urls.xml || urls.ofd) {
+          return {
+            urls: {
+              pdf: urls.pdf || fallback.pdf,
+              xml: urls.xml || fallback.xml,
+              ofd: urls.ofd || fallback.ofd
+            },
+            base
+          };
+        }
+      }
+    } catch (e) { /* 回退到「原 URL + 扩展名」 */ }
+    return { urls: fallback, base };
+  };
+
+  // ---------- OSS 代理：Netlify _redirects 同源反向代理 ----------
+  const getProxyPrefix = () => {
+    try { return ($('ossProxy')?.value || '/oss/').trim(); } catch (_) { return '/oss/'; }
+  };
+  const toProxyUrl = (url) => {
+    const prefix = getProxyPrefix();
+    if (!prefix) return url;
+    // 完整 URL 前缀（Cloudflare Worker / Netlify Function）：把目标 URL 编码成参数
+    if (/^https?:\/\//i.test(prefix)) return prefix + encodeURIComponent(url);
+    // 本地路径前缀：/oss/<bucket-host>/<pathname> + query
+    try {
+      const u = new URL(url);
+      return prefix.replace(/\/+$/, '') + '/' + u.host + u.pathname + u.search;
+    } catch (_) { return url; }
+  };
+
+  // ---------- 通用：按 pdf/xml/ofd 三个直链抓取（石化与 OSS 共用）----------
+  const fetchByUrls = async (urls, opts) => {
+    opts = opts || {};
+    const want = opts.want || {
+      pdf: $('dlPdf').checked,
+      xml: $('dlXml').checked,
+      ofd: $('dlOfd').checked
+    };
+    const remote = opts.useProxy ? toProxyUrl : (u => u);
+    const result = { files: {}, xmlText: null, buyer: null, taxId: '', source: opts.source || 'direct' };
+    const success = { pdf: false, xml: false, ofd: false };
+
+    // 先取 XML（即使没勾选也用于提取金额/购买方）
+    try {
+      const r = await fetch(remote(urls.xml), { mode: 'cors', cache: 'no-cache' });
+      if (r.ok) {
+        const blob = await r.blob();
+        result.xmlText = await blob.text();
+        if (want.xml) {
+          result.files.xml = { blob, name: (urls.xml.split('/').pop() || 'invoice.xml').split('?')[0] };
+          success.xml = true;
+        }
+        const doc = parseXML(result.xmlText);
+        result.buyer = extractBuyer(doc);
+        result.taxId = extractTaxId(doc) || '';
+      }
+    } catch (e) { /* XML 不存在或跨域失败 */ }
+
+    for (const ext of ['pdf', 'ofd']) {
+      if (!want[ext]) continue;
+      try {
+        const r = await fetch(remote(urls[ext]), { mode: 'cors', cache: 'no-cache' });
+        if (r.ok) {
+          const blob = await r.blob();
+          result.files[ext] = {
+            blob, name: (urls[ext].split('/').pop() || 'invoice.' + ext).split('?')[0]
+          };
+          success[ext] = true;
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    const anyWantOk = Object.keys(want).some(ext => want[ext] && success[ext]);
+    if (!anyWantOk) throw new Error(opts.failHint || '下载失败（可能被跨域策略拦截）');
+    return result;
+  };
+
+  // ---------- 阿里云 OSS：先走同源代理，失败再试直连 ----------
+  const fetchOssDirect = async (rawUrl, wants) => {
+    const want = wants || {
+      pdf: $('dlPdf').checked, xml: $('dlXml').checked, ofd: $('dlOfd').checked
+    };
+    const base = rawUrl.replace(/\.(pdf|xml|ofd)(\?.*)?$/i, '');
+    const urls = { pdf: base + '.pdf', xml: base + '.xml', ofd: base + '.ofd' };
+    try {
+      return await fetchByUrls(urls, {
+        want, useProxy: true, source: 'oss-proxy',
+        failHint: 'OSS 代理未生效：请确认 _redirects 与 index.html 一起部署'
+      });
+    } catch (e1) {
+      try {
+        return await fetchByUrls(urls, {
+          want, useProxy: false, source: 'oss-direct',
+          failHint: 'OSS 直连被 CORS 拦截：Bucket 未开放跨域'
+        });
+      } catch (e2) {
+        throw new Error('OSS 下载失败：' + e1.message + '；' + e2.message);
+      }
+    }
+  };
+
+  // ---------- 石化：fetch 页面拿直链，直链 CORS 开放无需代理 ----------
+  const fetchSinopec = async (rawUrl) => {
+    const resolved = await resolveSinopec95105888(rawUrl);
+    return await fetchByUrls(resolved.urls, { source: 'sinopec', failHint: '石化直链下载失败' });
+  };
+
+  // ---------- fetchAmount（用于“复制”功能） ----------
+  const fetchAmount = async (rawUrl) => {
+    if (isAliyunOss(rawUrl) || isSinopec95105888(rawUrl)) {
+      const info = await fetchInvoiceInfo(rawUrl);
+      return info.amount || 0;
+    }
+    for (let a = 1; a <= 3; a++) {
+      try {
+        const r = await fetch(convertToZipUrl(rawUrl), { mode: 'cors' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const b = await r.blob();
+        const z = await JSZip.loadAsync(b);
+        const xs = Object.keys(z.files).filter(f => !z.files[f].dir && f.toLowerCase().endsWith('.xml'));
+        if (xs.length) {
+          const xmlText = await z.files[xs[0]].async('text');
+          const doc = parseXML(xmlText);
+          const amt = extractAmount(doc);
+          if (amt != null) return amt;
+        }
+        return 0;
+      } catch(e) {
+        if (a < 3) {} else return 0;
+      }
+    }
+    return 0;
+  };
+
+  // ---------- fetchInvoiceInfo（用于“合计”统计） ----------
+  const fetchInvoiceInfo = async (rawUrl) => {
+    // 新链接类型：OSS 直链 / 石化
+    if (isAliyunOss(rawUrl) || isSinopec95105888(rawUrl)) {
+      try {
+        let res;
+        if (isSinopec95105888(rawUrl)) {
+          const resolved = await resolveSinopec95105888(rawUrl);
+          res = await fetchByUrls(resolved.urls, {
+            want: { pdf: false, xml: true, ofd: false }, source: 'sinopec'
+          });
+        } else {
+          res = await fetchOssDirect(rawUrl, { pdf: false, xml: true, ofd: false });
+        }
+        if (!res.xmlText) return { amount: 0, buyer: null, taxId: null };
+        const doc = parseXML(res.xmlText);
+        const amt = extractAmount(doc) || 0;
+        return { amount: amt, buyer: res.buyer, taxId: res.taxId, xmlText: res.xmlText };
+      } catch (e) {
+        return { amount: 0, buyer: null, taxId: null };
+      }
+    }
+
+    // 原有 zip 逻辑
+    const dlUrl = convertToZipUrl(rawUrl);
+    for (let a = 1; a <= 3; a++) {
+      try {
+        const r = await fetch(dlUrl, { mode: 'cors' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const b = await r.blob();
+        const z = await JSZip.loadAsync(b);
+        const xs = Object.keys(z.files).filter(f => !z.files[f].dir && f.toLowerCase().endsWith('.xml'));
+        if (!xs.length) return { amount: 0, buyer: null, taxId: null };
+        const xmlText = await z.files[xs[0]].async('text');
+        const doc = parseXML(xmlText);
+        const amt = extractAmount(doc) || 0;
+        const buyer = extractBuyer(doc);
+        const taxId = extractTaxId(doc);
+        return { amount: amt, buyer, taxId, xmlText };
+      } catch(e) {
+        if (a < 3) {} else return { amount: 0, buyer: null, taxId: null };
+      }
+    }
+    return { amount: 0, buyer: null, taxId: null };
+  };
+
+  window.copyWithTotal = async () => {
+    organizeUrls();
+    const urls = getRawUrls();
+    if (!urls.length) { log('❌ 没有可复制的链接','err'); return; }
+    const btn = document.querySelector('.btn-copy');
+    btn.disabled = true; btn.textContent = '⏳ 提取金额中...';
+    let calcTotal = 0;
+    let perAmounts = [];
+    log('📋 正在提取每张发票金额...', 'info');
+    for (let i = 0; i < urls.length; i++) {
+      let amt = 0;
+      if (amountCache[urls[i]] != null) {
+        amt = amountCache[urls[i]];
+      } else {
+        amt = await fetchAmount(urls[i]);
+        amountCache[urls[i]] = amt;
+      }
+      perAmounts.push(amt);
+      calcTotal += amt;
+    }
+    const totalCount = urls.length;
+    const numberedText = urls.map((u, i) =>
+      `[${i + 1}/${totalCount}_¥${perAmounts[i].toFixed(2)}] ${u}`
+    ).join('\n') + `\n合计：${calcTotal.toFixed(2)}元`;
+    let copySuccess = false;
+    try {
+      await navigator.clipboard.writeText(numberedText);
+      copySuccess = true;
+    } catch(e) {
+      const ta = document.createElement('textarea');
+      ta.value = numberedText; ta.style.position='fixed'; ta.style.left='-9999px';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      try { document.execCommand('copy'); copySuccess = true; }
+      catch(err) { copySuccess = false; }
+      document.body.removeChild(ta);
+    }
+    if (copySuccess) {
+      log(`📋 已复制 ${totalCount} 条链接，合计 ¥${calcTotal.toFixed(2)}`, 'ok');
+      btn.textContent = '✅ 已复制';
+    } else {
+      log('❌ 复制失败，请手动复制','err');
+      btn.textContent = '❌ 失败';
+      alert('复制失败，请手动复制！');
+    }
+    btn.disabled = false;
+    setTimeout(() => { btn.textContent = '📋 复制'; }, 2000);
+  };
+
+  window.calculateTotalAmount = async () => {
+    organizeUrls();
+    const rawUrls = getRawUrls();
+    if (!rawUrls.length) return log('请先输入有效的发票链接','err');
+    setRunning(true);
+    total = rawUrls.length; ok = 0; fail = 0; totalAmt = 0;
+    buyerMap.clear(); taxIdMap.clear();
+    updateStat();
+    logBox.innerHTML=''; log('💰 开始金额统计','info'); startTimer();
+    for (let i = 0; i < rawUrls.length; i++) {
+      try {
+        let amt = 0, buyer = null, taxId = null;
+        if (amountCache[rawUrls[i]] != null) {
+          amt = amountCache[rawUrls[i]];
+          log('  ✓ ¥' + amt.toFixed(2) + ' (缓存)', 'amt');
+          ok++;
+          totalAmt += amt;
+        } else {
+          log('  🔍 请求中...', 'info');
+          const info = await fetchInvoiceInfo(rawUrls[i]);
+          amt = info.amount;
+          buyer = info.buyer;
+          taxId = info.taxId;
+          amountCache[rawUrls[i]] = amt;
+          if (amt > 0) { ok++; totalAmt += amt; log('  ✓ ¥' + amt.toFixed(2), 'amt'); }
+          else { fail++; log('  ⚠ 未提取到金额', 'warn'); }
+        }
+        const key = buyer || '未识别购买方';
+        if (!buyerStats.has(key)) buyerStats.set(key, {taxIds:new Set(), count:0, amount:0, hasName:!!buyer});
+        const s = buyerStats.get(key);
+        s.count++;
+        if (amt > 0) s.amount += amt;
+        if (taxId) s.taxIds.add(taxId);
+        log('  🏢 ' + key + (taxId ? '｜税号 ' + taxId : ''), 'info');
+        if (buyer) {
+          if (!buyerMap.has(buyer)) buyerMap.set(buyer, new Set());
+          if (taxId) buyerMap.get(buyer).add(taxId);
+        }
+        if (taxId) {
+          if (!taxIdMap.has(taxId)) taxIdMap.set(taxId, new Set());
+          if (buyer) taxIdMap.get(taxId).add(buyer);
+        }
+      } catch(err) { fail++; log('  ❌ ' + err.message, 'err'); amountCache[rawUrls[i]] = 0; }
+      updateStat();
+    }
+    log('✅ 统计完成，总金额 ¥' + totalAmt.toFixed(2), 'ok');
+    reportBuyerInfo();
+    setRunning(false); stopTimer();
+  };
+
+  // ---------- fetchInvoice：下载时统一入口 ----------
+  const fetchInvoice = async (rawUrl, maxRetry) => {
+    // 阿里云OSS直链
+    if (isAliyunOss(rawUrl)) {
+      return await fetchOssDirect(rawUrl);
+    }
+    // 石化95105888
+    if (isSinopec95105888(rawUrl)) {
+      return await fetchSinopec(rawUrl);
+    }
+
+    // 原有 zip 逻辑
+    const dlUrl = convertToZipUrl(rawUrl);
+    for (let attempt=1; attempt<=maxRetry; attempt++) {
+      if (abortCtrl?.signal.aborted) throw new Error('ABORTED');
+      try {
+        const resp = await fetch(dlUrl, { signal: abortCtrl?.signal, mode:'cors', cache:'no-cache' });
+        if (!resp.ok) throw new Error('HTTP '+resp.status);
+        const blob = await resp.blob();
+        const zip = await JSZip.loadAsync(blob);
+        const want = { pdf:$('dlPdf').checked, xml:$('dlXml').checked, ofd:$('dlOfd').checked };
+        const result = { files:{}, xmlText:null };
+        const find = ext => Object.keys(zip.files).filter(f=>!zip.files[f].dir && f.toLowerCase().endsWith('.'+ext));
+        const [pdfs,xmls,ofds] = [find('pdf'),find('xml'),find('ofd')];
+        if (want.pdf&&pdfs.length) result.files.pdf={blob:await zip.files[pdfs[0]].async('blob'),name:pdfs[0]};
+        if (want.xml&&xmls.length) result.files.xml={blob:await zip.files[xmls[0]].async('blob'),name:xmls[0]};
+        if (want.ofd&&ofds.length) result.files.ofd={blob:await zip.files[ofds[0]].async('blob'),name:ofds[0]};
+        if (xmls.length) result.xmlText = await zip.files[xmls[0]].async('text');
+        return result;
+      } catch(err) {
+        if (err.message==='ABORTED') throw err;
+        if (attempt<maxRetry) {} else throw err;
+      }
+    }
+  };
+
+  window.startDownload = async () => {
+    const rawUrls = getRawUrls();
+    if (!rawUrls.length) return log('请先输入有效的发票链接','err');
+    isRunning = true; abortCtrl = new AbortController(); setRunning(true);
+    resetAll(); total = rawUrls.length;
+    logBox.innerHTML=''; log('⬇️ 开始下载 '+total+' 张发票','info'); startTimer(); updateStat();
+    for (let i=0; i<rawUrls.length; i++) {
+      if (!isRunning) break;
+      try {
+        log('📥 [' + (i+1) + '/' + total + '] ' + rawUrls[i], 'info');
+        const res = await fetchInvoice(rawUrls[i], 3);
+        dlFiles.push(res); ok++;
+        if ($('dlPdf').checked) { if (res.files.pdf) log('    📄 PDF: ' + res.files.pdf.name, 'info'); else log('    ⚠️ 未找到PDF文件', 'warn'); }
+        if ($('dlXml').checked) { if (res.files.xml) log('    📃 XML: ' + res.files.xml.name, 'info'); else log('    ⚠️ 未找到XML文件', 'warn'); }
+        if ($('dlOfd').checked) { if (res.files.ofd) log('    📑 OFD: ' + res.files.ofd.name, 'info'); else log('    ⚠️ 未找到OFD文件', 'warn'); }
+        if (res.xmlText) {
+          const doc = parseXML(res.xmlText);
+          const amt = extractAmount(doc);
+          if (amt!=null) { totalAmt+=amt; amountCache[rawUrls[i]] = amt; log('    💰 ¥'+amt.toFixed(2),'amt'); }
+          else { amountCache[rawUrls[i]] = 0; }
+          const b = extractBuyer(doc) || res.buyer;
+          const tid = extractTaxId(doc) || res.taxId;
+          const key = b || '未识别购买方';
+          if (!buyerStats.has(key)) buyerStats.set(key, {taxIds:new Set(), count:0, amount:0, hasName:!!b});
+          const st = buyerStats.get(key);
+          st.count++;
+          if (amt!=null) st.amount += amt;
+          if (tid) st.taxIds.add(tid);
+          res.buyer = key; res.taxId = tid || '';
+          log('    🏢 ' + key + (tid ? '｜税号 ' + tid : ''), 'info');
+          if (b) {
+            finalBuyer = b;
+            if (!buyerMap.has(b)) buyerMap.set(b, new Set());
+            if (tid) buyerMap.get(b).add(tid);
+          }
+          if (tid) {
+            finalTaxId = tid;
+            if (!taxIdMap.has(tid)) taxIdMap.set(tid, new Set());
+            if (b) taxIdMap.get(tid).add(b);
+          }
+        } else {
+          amountCache[rawUrls[i]] = 0;
+          const key = res.buyer || '未识别购买方';
+          if (!buyerStats.has(key)) buyerStats.set(key, {taxIds:new Set(), count:0, amount:0, hasName:!!res.buyer});
+          buyerStats.get(key).count++;
+          res.buyer = key; res.taxId = res.taxId || '';
+        }
+      } catch(err) { fail++; log('  ❌ 下载失败: ' + rawUrls[i] + ' | ' + err.message,'err'); amountCache[rawUrls[i]] = 0; }
+      updateStat();
+    }
+    stopTimer();
+    reportBuyerInfo();
+    if (ok>0) log('✅ 完成！成功'+ok+' 失败'+fail+' 总计¥'+totalAmt.toFixed(2),'ok');
+    setRunning(false); abortCtrl=null;
+  };
+
+  window.packAndDownload = async () => {
+    if (!dlFiles.length) return log('没有可打包的文件','err');
+    const want = { pdf:$('dlPdf').checked, xml:$('dlXml').checked, ofd:$('dlOfd').checked };
+    log('📦 正在打包...','info'); btnPack.disabled=true;
+    try {
+      const zip = new JSZip();
+      const safe = s => String(s).replace(/[\\/:*?"<>|]/g, '_');
+      dlFiles.forEach((item, idx) => {
+        const folder = safe(item.buyer || '未识别购买方');
+        const no = String(idx + 1).padStart(2, '0');
+        if (item.files.pdf&&want.pdf) zip.file(folder+'/PDF/'+no+'_'+item.files.pdf.name, item.files.pdf.blob);
+        if (item.files.xml&&want.xml) zip.file(folder+'/XML/'+no+'_'+item.files.xml.name, item.files.xml.blob);
+        if (item.files.ofd&&want.ofd) zip.file(folder+'/OFD/'+no+'_'+item.files.ofd.name, item.files.ofd.blob);
+      });
+      const blob = await zip.generateAsync({type:'blob',compression:'DEFLATE'});
+      const now=new Date(), m=now.getMonth()+1, d=now.getDate();
+      const keys = Array.from(buyerStats.keys());
+      let namePart;
+      if (keys.length === 0) namePart = '发票';
+      else if (keys.length === 1) namePart = keys[0];
+      else namePart = keys.length + '家购买方';
+      const fname = `${m}.${d}_${totalAmt.toFixed(2)}元_${safe(namePart)}.zip`;
+      log('📦 压缩包名称: '+fname, 'ok');
+      if (keys.length > 1) {
+        for (const [name, s] of buyerStats.entries()) {
+          log('    🏢 ' + name + '｜' + s.count + '张｜¥' + s.amount.toFixed(2), 'info');
+        }
+      } else {
+        log('    🏢 ' + (finalBuyer||'未识别') + ' | 📋 ' + (finalTaxId||'未识别'), 'info');
+      }
+      const u=URL.createObjectURL(blob), a=document.createElement('a');
+      a.href=u;a.download=fname;a.style.display='none';document.body.appendChild(a);
+      await sleep(100);a.click();setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(u);},30000);
+    } catch(err) { log('❌ 打包失败: '+err.message,'err'); }
+    btnPack.disabled=false;
+  };
+
+  const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+  updateStat();
+  log('💡每行一个发票链接……', 'info');
+  log('🌊见山见海见自己～江枫与大花🌸 JiangFeng08A', 'info');
+})();
+</script>
+</body>
+</html>
